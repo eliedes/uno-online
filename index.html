@@ -50,6 +50,9 @@ label{font-weight:700;font-size:14px;opacity:.95}
 .status{text-align:center;font-weight:800;font-size:18px;min-height:26px;margin:8px 0}
 .selbar{background:rgba(0,0,0,.4);border:1px solid #ffd740;border-radius:16px;padding:12px;text-align:center;margin:8px 0}
 .selbar p{margin:4px 0 10px;font-size:14px;opacity:.92}
+#btnSelectAllEqual{background:#00c853;color:#fff;font-size:19px;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#btnSelectAllEqual:disabled{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.35);box-shadow:none}
+.sel-order{font-weight:800;color:#ffd740}
 .log{font-size:13px;opacity:.85;text-align:center;min-height:34px}
 #banner{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:50}
 #banner span{font-size:64px;font-weight:1000;text-shadow:0 4px 0 rgba(0,0,0,.35),0 0 34px rgba(255,215,64,.8);animation:pop .9s ease both;text-align:center;padding:0 16px}
@@ -89,7 +92,7 @@ label{font-weight:700;font-size:14px;opacity:.95}
       <button id="btnBots" class="sec">🤖 Jogar contra robôs</button>
     </div>
     <div class="card-box" style="font-size:14px;line-height:1.5">
-      <b>Como jogar:</b> combine cor ou número/símbolo. <b>Clique e segure</b> numa carta para selecionar várias iguais (mesmo número/símbolo, de qualquer cor) e mandar de uma vez — a primeira precisa combinar com a mesa e a última define a cor. Ao ficar com 1 carta, aperte <b>UNO!</b> antes que apertem <b>Peguei!</b>
+      <b>Como jogar:</b> combine cor ou número/símbolo. <b>Clique e segure</b> numa carta e toque em <b>“Selecionar todas iguais”</b> para marcar de uma vez todas as do mesmo número/símbolo, de qualquer cor, e mandar tudo junto — a primeira precisa combinar com a mesa e a última define a cor. Ao ficar com 1 carta, aperte <b>UNO!</b> antes que apertem <b>Peguei!</b>
     </div>
   </section>
 
@@ -143,10 +146,12 @@ label{font-weight:700;font-size:14px;opacity:.95}
     <div class="status" id="statusTxt"></div>
     <div class="selbar hidden" id="selBar">
       <b id="selCount"></b>
-      <p>Juntas só cartas do mesmo número/símbolo, de qualquer cor. A 1ª combina com a mesa, a última define a cor/efeito. +2 soma, bloqueio pula vários, inverter ímpar inverte.</p>
+      <p id="selInfo">Juntas só cartas do mesmo número/símbolo, de qualquer cor. A 1ª combina com a mesa, a última define a cor/efeito. +2 soma, bloqueio pula vários, inverter ímpar inverte.</p>
+      <button id="btnSelectAllEqual" style="margin:0 0 10px">⭐ Selecionar todas iguais</button>
       <div class="row">
         <button id="btnPlaySel" style="margin:0">Jogar</button>
-        <button id="btnCancelSel" class="sec" style="margin:0;flex:0 0 38%">Cancelar</button>
+        <button id="btnClearExtras" class="sec hidden" style="margin:0;flex:0 0 30%">Limpar</button>
+        <button id="btnCancelSel" class="sec" style="margin:0;flex:0 0 30%">Cancelar</button>
       </div>
     </div>
     <div class="uno-row">
@@ -245,6 +250,15 @@ function buildDeck(){
   return shuffle(deck);
 }
 function rankOf(card){return card.kind==='number'?'n'+card.value:card.kind;}
+function equalCardsInHand(hand,first){
+  if(!first||first.color==='wild')return[];
+  return hand.filter(c=>c.color!=='wild'&&rankOf(c)===rankOf(first));
+}
+function allEqualSelection(hand,first){
+  const equals=equalCardsInHand(hand,first);
+  if(!equals.length)return[];
+  return [first.id,...equals.filter(c=>c.id!==first.id).map(c=>c.id)];
+}
 function cardLabel(card){
   if(card.kind==='number')return String(card.value);
   return {skip:'⊘',reverse:'⇄',draw2:'+2',wild:'🌈',wild4:'+4'}[card.kind];
@@ -513,8 +527,22 @@ function render(){
   // barra de seleção
   $('selBar').classList.toggle('hidden',!selMode);
   if(selMode){
+    const equals=firstSel?equalCardsInHand(hand,firstSel):[];
+    const allSelected=equals.length>0&&equals.every(c=>selected.includes(c.id));
+    const ordered=selected.map(id=>hand.find(c=>c.id===id)).filter(Boolean);
+    const lastSel=ordered[ordered.length-1];
     $('selCount').textContent=selected.length+(selected.length===1?' carta selecionada':' cartas selecionadas')+' — toque para marcar/desmarcar';
-    $('btnPlaySel').textContent='Jogar '+selected.length+(selected.length===1?' carta':' cartas');
+    $('selInfo').innerHTML=ordered.length?
+      'Ordem: <span class="sel-order">'+ordered.map((c,i)=>(i+1)+'ª '+esc(cardName(c))).join(' → ')+'</span>'+
+      (lastSel?'<br>Cor final: <b>'+COLOR_NAME[lastSel.color]+'</b> (a da última carta).':'')+
+      '<br>+2 soma, bloqueio pula vários, inverter ímpar inverte.':
+      'Juntas só cartas do mesmo número/símbolo, de qualquer cor.';
+    const btnAll=$('btnSelectAllEqual');
+    btnAll.disabled=equals.length<=1;
+    btnAll.textContent=equals.length<=1?'⭐ Só tem essa carta igual (1)':
+      (allSelected?'↩️ Limpar extras — fica só a 1ª ('+equals.length+' iguais)':'⭐ Selecionar todas iguais ('+equals.length+')');
+    $('btnClearExtras').classList.toggle('hidden',selected.length<=1);
+    $('btnPlaySel').textContent='▶️ Jogar '+selected.length+(selected.length===1?' carta':' cartas')+' de uma vez';
     $('btnPlaySel').disabled=selected.length===0;
   }
   // UNO / Peguei
@@ -619,7 +647,12 @@ let pressTimer=null,longPressed=false;
 $('handRow').addEventListener('pointerdown',e=>{
   const el=e.target.closest('.gcard');if(!el)return;
   longPressed=false;
-  pressTimer=setTimeout(()=>{longPressed=true;enterSelect(+el.dataset.id);},450);
+  pressTimer=setTimeout(()=>{
+    longPressed=true;
+    const cardId=+el.dataset.id;
+    if(selMode&&selected.includes(cardId))toggleSelectAllEqual();
+    else enterSelect(cardId);
+  },450);
 });
 $('handRow').addEventListener('pointerup',e=>{
   clearTimeout(pressTimer);
@@ -642,6 +675,11 @@ function tapCard(cardId){
   const card=myHand().find(c=>c.id===cardId);if(!card)return;
   if(selMode){
     const idx=selected.indexOf(cardId);
+    if(idx===0&&selected.length>1){
+      snd('invalid');
+      $('statusTxt').textContent='⚠️ A 1ª carta fica para combinar com a mesa. Use “Limpar” para tirar as extras.';
+      return;
+    }
     if(idx>=0){selected.splice(idx,1);if(selected.length===0)selMode=false;snd('select',selected.length);render();return;}
     const first=myHand().find(c=>c.id===selected[0]);
     if(card.color==='wild'||rankOf(card)!==rankOf(first)){
@@ -654,6 +692,23 @@ function tapCard(cardId){
   if(card.color==='wild'){pendingWild=[cardId];$('modalColor').classList.remove('hidden');return;}
   sendAction({kind:'play',cardIds:[cardId]});
 }
+function toggleSelectAllEqual(){
+  if(!selMode||!selected.length)return;
+  const hand=myHand();
+  const first=hand.find(c=>c.id===selected[0]);
+  const equals=equalCardsInHand(hand,first);
+  if(!first||equals.length<=1)return;
+  const allSelected=equals.every(c=>selected.includes(c.id));
+  selected=allSelected?[first.id]:allEqualSelection(hand,first);
+  snd('select',selected.length);vib(allSelected?25:[25,35,25]);render();
+}
+function clearSelectionExtras(){
+  if(!selMode||selected.length<=1)return;
+  selected=[selected[0]];
+  snd('select',1);vib(25);render();
+}
+$('btnSelectAllEqual').onclick=toggleSelectAllEqual;
+$('btnClearExtras').onclick=clearSelectionExtras;
 $('btnPlaySel').onclick=()=>{if(selected.length)sendAction({kind:'play',cardIds:[...selected]});};
 $('btnCancelSel').onclick=()=>{selMode=false;selected=[];render();};
 document.querySelectorAll('#modalColor [data-color]').forEach(b=>b.onclick=()=>{
